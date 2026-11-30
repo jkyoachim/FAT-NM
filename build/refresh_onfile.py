@@ -7,7 +7,7 @@ The status CSV is written every hour by scan-nm-uploads.ps1 on JONDESK into
 Shared Documents/Pending Parcels - Pull List & Catalogue (2026-11-17)/Hourly scan/ and lists every file in each
 pending parcel's Documents and Indexes & Abstracts folders (county, apn, file, kind, name, book, page, path, modified).
 """
-import csv, json, re, sys, urllib.parse
+import csv, json, os, re, sys, urllib.parse
 
 status_csv, repo = sys.argv[1], sys.argv[2]
 label = sys.argv[3] if len(sys.argv) > 3 else None
@@ -60,6 +60,18 @@ for r in d['R']:
     apn = d['P'][r[0]][2]
     b, p = num(r[4]), num(r[5])
     r[13] = docs_bp.get((apn, b, p), '') if b is not None and p is not None else ''
+# loose marks (2026-11-30): rows whose list book/page is not plain numbers (381A, 439-440, instrument numbers) cannot be
+# matched above; the hourly scan writes the parcel file that satisfies each one to "Loose on file (auto).csv" next to the status file
+loose_fn = os.path.join(os.path.dirname(os.path.abspath(status_csv)), 'Loose on file (auto).csv')
+nloose = 0
+if os.path.exists(loose_fn):
+    loose = {}
+    for x in csv.DictReader(open(loose_fn, encoding='utf-8-sig')):
+        loose.setdefault((x['apn'], x['book'].strip(), x['page'].strip()), url(x['path']))
+    for r in d['R']:
+        if not r[13]:
+            u = loose.get((d['P'][r[0]][2], str(r[4]).strip(), str(r[5]).strip()))
+            if u: r[13] = u; nloose += 1
 after = sum(1 for r in d['R'] if r[13])
 save(fn, t, m, d)
 if label:
@@ -84,4 +96,4 @@ if label:
     t = open(fn, encoding='utf-8').read()
     t = re.sub(r"\(updated [^)]*\)", f'(updated {label})', t)
     open(fn, 'w', encoding='utf-8').write(t)
-print(f'pull list on file: {before} -> {after}; catalog recorded docs: {nrec}')
+print(f'pull list on file: {before} -> {after} (loose marks {nloose}); catalog recorded docs: {nrec}')
