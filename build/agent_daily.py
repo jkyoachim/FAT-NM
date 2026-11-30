@@ -229,7 +229,7 @@ def main():
                     a2 = agent_of.get(o)
                     if a2 and a2 != agent and o not in mine:
                         ov[a2]['docs'].add(k); ov[a2]['their'].add(o)
-        ovl = sorted(ov.items(), key=lambda kv: -(len(kv[1]['docs']) + 20 * len(kv[1]['sec']) + 20 * len(kv[1]['own'])))
+        ovl = sorted(ov.items(), key=lambda kv: (-(len(kv[1]['docs']) + 20 * len(kv[1]['sec']) + 20 * len(kv[1]['own'])), kv[0]))
         ovl = [kv for kv in ovl if kv[1]['sec'] or kv[1]['own'] or len(kv[1]['docs']) >= 5][:4]
 
         e = html.escape
@@ -238,12 +238,12 @@ def main():
                  + (f' {len(st) - len(open_)} {"is" if len(st) - len(open_) == 1 else "are"} on hold or already marked on the tracker.' if len(st) != len(open_) else '') + '</p>')
         H.append('<p><b>Work these first today</b> (most complete first: the share of the documents on your pull list that are already in the parcel folder):</p>')
         if top:
-            H.append('<table border="1" cellpadding="4"><tr><th>File</th><th>APN</th><th>Owner</th><th>Section</th><th>Documents on file</th><th>Folder</th></tr>')
+            H.append('<ol>')
             for s in top:
-                link = f'<a href="{e(s["folder"])}">Open</a>' if s['folder'] else ''
-                H.append(f'<tr><td>{e(s["file"])}</td><td>{e(s["apn"])}</td><td>{e(s["owner_t"] or s["owner"])}</td><td>{e(s["sec"])}</td>'
-                         f'<td>{s["got"]} of {s["need"]} ({round(100 * s["pct"])}%)</td><td>{link}</td></tr>')
-            H.append('</table>')
+                link = f' (<a href="{e(s["folder"])}">open folder</a>)' if s['folder'] else ''
+                H.append(f'<li><b>{e(s["apn"])}</b>, file {e(s["file"])}, {e(s["owner_t"] or s["owner"])}, {e(s["sec"])}: '
+                         f'{s["got"]} of {s["need"]} documents on file ({round(100 * s["pct"])}%){link}</li>')
+            H.append('</ol>')
             H.append('<p>If one of these is already turned in for review, skip to the next one.</p>')
             if file_rank:
                 fr = ', '.join(f'{f} ({len(v)} parcel{"s" if len(v) != 1 else ""})' for f, v in file_rank[:3])
@@ -282,7 +282,8 @@ def main():
             for s in blocked:
                 H.append(f'<li>{e(s["apn"])} ({e(s["file"])}, {e(s["sec"])}): no index or abstract found for this section yet</li>')
             H.append('</ul>')
-        H.append('<p>Quay court and probate records come through Basecamp requests, the same as other document requests. If you have any questions, please reach out to Charlie or Stephanie (cc\'d).</p>')
+        quay = ' Quay court and probate records come through Basecamp requests, the same as other document requests.' if any(s['county'] == 'Quay' for s in st) else ''
+        H.append(f'<p>If you have any questions, please reach out to Charlie or Stephanie (cc\'d).{quay}</p>')
         H.append('<p>These summaries will continue until most of your files are complete. If you would like to keep getting them after that, just let me know.</p>')
         H.append('<p>Thanks,<br>Jon</p>')
         if stale_h > 20:
