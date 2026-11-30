@@ -236,7 +236,7 @@ def main():
         H = [f'<p>Good morning {e(first)},</p>']
         H.append(f'<p>Here is your FAT NM summary for {now:%A, %B %-d}. You have {len(st)} parcel{"s" if len(st) != 1 else ""} on {len({s["file"] for s in st})} file{"s" if len({s["file"] for s in st}) != 1 else ""}.'
                  + (f' {len(st) - len(open_)} {"is" if len(st) - len(open_) == 1 else "are"} on hold or already marked on the tracker.' if len(st) != len(open_) else '') + '</p>')
-        H.append('<p><b>Work these first today</b> (most complete first: the share of the documents on your pull list that are already in the parcel folder):</p>')
+        H.append('<p><b>Suggested starting points.</b> I recommend starting with these parcels, since they are the most complete (the share of the documents on your pull list that are already in the parcel folder):</p>')
         if top:
             H.append('<ol>')
             for s in top:
@@ -244,12 +244,12 @@ def main():
                 H.append(f'<li><b>{e(s["apn"])}</b>, file {e(s["file"])}, {e(s["owner_t"] or s["owner"])}, {e(s["sec"])}: '
                          f'{s["got"]} of {s["need"]} documents on file ({round(100 * s["pct"])}%){link}</li>')
             H.append('</ol>')
-            H.append('<p>If one of these is already turned in for review, skip to the next one.</p>')
+            H.append('<p>If you have already turned one of these in for review, just move on to the next one.</p>')
             if file_rank:
                 fr = ', '.join(f'{f} ({len(v)} parcel{"s" if len(v) != 1 else ""})' for f, v in file_rank[:3])
                 H.append(f'<p>Your most complete files overall: {e(fr)}.</p>')
         else:
-            H.append('<p>None of your open parcels has an index or abstract on file yet, so there is nothing ready to run. See the list below.</p>')
+            H.append('<p>None of your open parcels has an index or abstract on file yet, so none are ready to start yet. See the list below.</p>')
         H.append(f'<p><b>New since the last summary</b> ({since:%a %m/%d %I:%M %p} CT):</p>')
         if news:
             H.append('<ul>')
@@ -262,7 +262,7 @@ def main():
         else:
             H.append('<p>No new documents or index pages came into your parcel folders since the last summary.</p>')
         if ovl:
-            H.append('<p><b>Agents working overlapping title.</b> I recommend reaching out to them so you are not running the same chain twice:</p><ul>')
+            H.append('<p><b>Agents working overlapping title.</b> You may want to reach out to them, since you may be running some of the same chain:</p><ul>')
             for a2, v in ovl:
                 bits = []
                 if v['sec']:
@@ -275,7 +275,7 @@ def main():
                 H.append(f'<li>{e(a2)}{" (" + e(mail) + ")" if mail else ""}: {e("; ".join(bits))}</li>')
             H.append('</ul>')
         if blocked or any(s['apn'] in PARCEL_NOTES for s in st):
-            H.append('<p><b>Waiting on a source</b> (no index or abstract on file yet; work these after the ones above):</p><ul>')
+            H.append('<p><b>Still waiting on a source</b> (no index or abstract on file yet, so these are probably best saved for later):</p><ul>')
             for s in st:
                 if s['apn'] in PARCEL_NOTES:
                     H.append(f'<li>{e(s["apn"])} ({e(s["file"])}): {e(PARCEL_NOTES[s["apn"]])}</li>')
