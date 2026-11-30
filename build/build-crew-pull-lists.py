@@ -279,7 +279,7 @@ def short(p):
 def best(paths):
     pr=sorted(paths,key=lambda p:(('Mays archived' in p),('Archive' in p),len(p)))
     return pr[0]
-leftoff=[]; foundl=[]; lmstat=collections.Counter(); rulestat=collections.Counter()
+leftoff=[]; agentref=[]; foundl=[]; lmstat=collections.Counter(); rulestat=collections.Counter()
 OLDC={c:collections.Counter(it['prio'] for it in out[c]) for c in out}
 for county in out:
     keep=[]
@@ -300,10 +300,9 @@ for county in out:
         if act=='drop':
             leftoff.append(dict(it,reason=why,rgroup=grp)); continue
         if act=='split':
-            it['prio_was']=it['prio']; it['prio']='P5' if county=='Quay' else 'P4'
-            it['label']='Only if the signer owned the surface: oil and gas and mineral documents outside the surface chain'
-            fl.append('Was '+it['prio_was']+'. '+why)
-        elif why: fl.append(why)
+            # Jon 11/30: outside-chain O&G is outside the scope of work; crews do not pull it. Agents get it as reference only.
+            agentref.append(dict(it,reason=why)); continue
+        if why: fl.append(why)
         if grp=='court' and county=='Quay': fl.append('Court or probate record: Colin says these are being requested through Basecamp. Check Basecamp before pulling.')
         if str(it['type']).upper().strip() in ('PAT','PATENT') : fl.append('The GLO copy of this patent was filed in the parcel folder 11/3 if one exists; pull the county copy only if the GLO copy is missing.')
         if fl: it['flag']=' '.join(x for x in [it['flag']]+fl if x)
@@ -378,8 +377,7 @@ SORT={('Quay','P1'):'Parcels with the fewest documents left first, then book and
       ('Curry','P1'):'Parcels with the fewest documents left first, then book and page. 3 rows say CHECK FIRST: the crew probably already uploaded them under a slightly different number.',
       ('Curry','P2'):'Parcels with the fewest documents left first, then book and page.',
       ('Curry','P3'):'By township, range, section.',
-      ('Quay','P5'):'Last. Oil and gas leases, lease releases and mineral deeds signed by someone we do not see in the surface chain. FA only needs these if the signer owned the surface; check the chain before pulling.',
-      ('Curry','P4'):'Last. Oil and gas leases, lease releases and mineral deeds signed by someone we do not see in the surface chain (many are other tracts in section-wide abstracts). FA only needs these if the signer owned the surface.'}
+}
 for county in ('Quay','Curry'):
     ws.append([f'{county} ({crew[county]})']); ws.cell(row=ws.max_row,column=1).font=Font(bold=True)
     for (c,p),(lab,cnt,kind) in sorted(counts.items()):
@@ -399,7 +397,7 @@ ws.append([])
 for line in [
  "First American's rules (Mikaela, 10/21/2026, 'changed across the board for all our partnerships'; same surface-only text as the NM scope): a released mortgage over 15 years old is not needed, nor its release or assignments; a mortgage release recorded in the last 24 months is needed. For oil and gas on a surface search: copy the first mineral severance out of the surface chain, and every oil and gas lease met in the surface chain (even released or lapsed) with its release. Not needed: lease assignments, modifications, extensions or pooling, mortgages on mineral interests, and later mineral deeds outside the surface chain.",
  f"Applied here: {len([x for x in leftoff if x['rgroup']=='Mortgage'])} mortgages, {len([x for x in leftoff if x['rgroup']=='Mortgage release'])} mortgage releases and {len([x for x in leftoff if x['rgroup']=='Assignment'])} assignments recorded before 11/30/2011 moved to the 'Left off - FA rules' tab. Every Quay book-and-page document predates 2011. The tab says why for each row. A left-off mortgage is only needed if the index shows no release for it.",
- "Oil and gas leases, lease releases and mineral deeds signed by someone we do not see among the deed parties for the parcel moved to the last priority group. Releases we could not sort between lease and mortgage stay on the list marked CHECK FIRST.",
+ f"Oil and gas leases, lease releases and mineral deeds signed by someone we do not see among the deed parties for the parcel ({len(agentref)} rows) are outside the scope of work and are NOT on the crew tabs. They are on the 'Agents only - O&G (crew skip)' tab for agents to check: if an agent finds that signer did own the surface, the agent requests that one document through Basecamp. Releases we could not sort between lease and mortgage stay on the list marked CHECK FIRST.",
  f"{len(foundl)} documents were found on SharePoint under other file names (dashes in instrument numbers, letter-suffix pages, filed as a different deed type, or in another parcel's folder). They are on the 'On SharePoint - other names' tab, with the path. Quay documents covered only by a whole-book scan, or with a file one page off, stay on the list marked CHECK FIRST with the path.",
  "Quay court and probate records stay on the list, marked: Colin says these are being requested through Basecamp. Check Basecamp before pulling.",
  f"Also left off, as in the first version: rows with no book or page; {st['excluded'].get('R910377 only',0)} Quay documents needed only for R910377 (wrong-section sheet; P2 asks for the real Section 18 index). Curry P2 covers pre-1986 documents only (1986 and later is on ClerkTrack and was pulled 11/24-25).",
@@ -415,14 +413,25 @@ for title,rows,extra in (('Left off - FA rules',leftoff,'reason'),('On SharePoin
         w2.append([x['county'],x['prio'],x['type'],x['book'],x['page'],x['dated'],x['rec'],x['gor'],x['gee'],x['primary'],agent(x['primary']),also]+([x['rgroup'],x['reason']] if extra=='reason' else [x['nfiles'],x['where']]))
         for c in w2[w2.max_row]: c.alignment=Alignment(wrap_text=True,vertical='top')
     w2.freeze_panes='A2'
+wa=wb.create_sheet('Agents only - O&G (crew skip)')
+wa.append(['AGENTS ONLY - CREWS DO NOT PULL THESE. Oil and gas leases, lease releases and mineral deeds signed by someone we do not see in the parcel\'s surface chain. They are outside the scope of work (FA only needs O&G met in the surface chain). For reference while examining: if you find the signer did own the surface of your parcel, request that document through Basecamp.'])
+wa.merge_cells(start_row=1,start_column=1,end_row=1,end_column=13); wa.cell(row=1,column=1).font=Font(bold=True,size=12,color='C00000'); wa.cell(row=1,column=1).alignment=Alignment(wrap_text=True,vertical='top'); wa.row_dimensions[1].height=48
+hdr(wa,['County','Was in','Doc type','Book','Page','Dated','Recorded','Grantor','Grantee','For parcel','Agent','Also needed for','Why it is here'])
+for i,wd in enumerate([8,7,9,7,7,11,11,30,30,15,15,25,80]): wa.column_dimensions[openpyxl.utils.get_column_letter(i+1)].width=wd
+for x in sorted(agentref,key=lambda x:(x['county']!='Quay',x['primary'],bn(x['book']),bn(x['page']))):
+    wa.append([x['county'],x['prio'],x['type'],x['book'],x['page'],x['dated'],x['rec'],x['gor'],x['gee'],x['primary'],agent(x['primary']),', '.join(x['others']),x['reason']])
+    for c in wa[wa.max_row]: c.alignment=Alignment(wrap_text=True,vertical='top')
+wa.freeze_panes='A3'
+wb.move_sheet(wa,offset=-(len(wb.sheetnames)-1-3))  # place right after the two crew tabs
 # rows the crew marked that are no longer on the list (filed, or ruled out) - kept so nothing typed is lost
 w3=wb.create_sheet('Crew marks - rows dropped')
 hdr(w3,['County','Was in','Book / S-T-R','Page / parcel','Doc type','Pulled? (Y/N)','Crew notes','Why it is off the list'])
 for i,wd in enumerate([8,7,14,14,10,9,50,60]): w3.column_dimensions[openpyxl.utils.get_column_letter(i+1)].width=wd
 fl_keys={(x['county'],str(x['book']),str(x['page'])) for x in foundl}
 lo_keys={(x['county'],str(x['book']),str(x['page'])) for x in leftoff}
+ar_keys={(x['county'],str(x['book']),str(x['page'])) for x in agentref}
 for (cty,b,pg,t),(pulled,notes,pr,apn) in sorted(marks.items()):
-    why='Filed on SharePoint since the last build' if (cty,b,pg) not in fl_keys|lo_keys else ('Found on SharePoint under another name' if (cty,b,pg) in fl_keys else 'Not needed under First American rules')
+    why='Moved to Agents only - O&G (crew skip): outside the scope of work' if (cty,b,pg) in ar_keys else 'Filed on SharePoint since the last build' if (cty,b,pg) not in fl_keys|lo_keys else ('Found on SharePoint under another name' if (cty,b,pg) in fl_keys else 'Not needed under First American rules')
     w3.append([cty,pr,b,pg,t,pulled,notes,why])
 for (cty,strr,apn),(pulled,notes,pr) in sorted(idxmarks.items()):
     w3.append([cty,pr,strr,apn,'index',pulled,notes,'Index now on file'])
@@ -441,4 +450,4 @@ except PermissionError:
     where=os.path.join(PEND,f"FAT NM - Crew pull lists by priority (built {NOW:%Y-%m-%d}).xlsx"); os.replace(tmp,where)
     log('LOCKED',f'current workbook was locked (open on this PC?); wrote {os.path.basename(where)} instead')
 json.dump({'when':NOW.strftime('%m/%d/%Y %I:%M %p'),'counts':{c:dict(v) for c,v in NEWC.items()}},open(LASTC,'w'))
-log('OK',f"{os.path.basename(where)}; to pull {json.dumps({c:dict(v) for c,v in NEWC.items()})}; left off {len(leftoff)}; found elsewhere {len(foundl)}; marks on dropped rows {len(marks)+len(idxmarks)}; tracker {'ok' if tr else 'NOT FOUND'}")
+log('OK',f"{os.path.basename(where)}; to pull {json.dumps({c:dict(v) for c,v in NEWC.items()})}; left off {len(leftoff)}; agents-only O&G {len(agentref)}; found elsewhere {len(foundl)}; marks on dropped rows {len(marks)+len(idxmarks)}; tracker {'ok' if tr else 'NOT FOUND'}")
