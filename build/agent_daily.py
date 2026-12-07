@@ -181,7 +181,7 @@ def main():
         apn = r.get('apn', '').strip()
         if not a or apn in HELD:
             continue
-        st = ' '.join(r.get(k, '') for k in ('Status', 'In Review', 'Reviewed', 'Uploaded to Client')).strip()
+        st = ' '.join(r.get(k, '') for k in ('Status', 'In Review', 'Reviewed', 'Uploaded to Client') if r.get(k, '').strip().upper() != 'ASSIGNED').strip()
         done_status[apn] = st
         by_agent[a].append(r)
     agent_of = {r['apn'].strip(): r['Agent'].strip() for r in trows if r.get('Agent', '').strip()}
