@@ -96,4 +96,28 @@ if label:
     t = open(fn, encoding='utf-8').read()
     t = re.sub(r"\(updated [^)]*\)", f'(updated {label})', t)
     open(fn, 'w', encoding='utf-8').write(t)
-print(f'pull list on file: {before} -> {after} (loose marks {nloose}); catalog recorded docs: {nrec}')
+
+# crew list (2026-12-10): all-parcel crew pull list page; mark pull rows filed in the parcel's Documents folder
+# by book-page, or by instrument number appearing in a file name (rows: county, prio, type, book, page, inst, ... apn at 10, kind at 15, on file at 17)
+fn = f'{repo}/crew-list/index.html'
+ncrew = None
+if os.path.exists(fn):
+    digs = {}
+    for r in rows:
+        if r['kind'] == 'Documents':
+            digs.setdefault(r['apn'], []).append((re.sub(r'\D', '', r['name']), url(r['path'])))
+    t, m, d = load(fn)
+    for x in d['R']:
+        if x[15] != 'p':
+            continue
+        b, p = num(x[3]), num(x[4])
+        u = docs_bp.get((x[10], b, p), '') if b is not None and p is not None else ''
+        inst = re.sub(r'\D', '', x[5] or '')
+        if not u and len(inst) >= 10:
+            u = next((v for k, v in digs.get(x[10], []) if inst in k), '')
+        x[17] = u
+    if label:
+        d['checked'] = label
+    save(fn, t, m, d)
+    ncrew = sum(1 for x in d['R'] if x[15] == 'p' and x[17])
+print(f'pull list on file: {before} -> {after} (loose marks {nloose}); catalog recorded docs: {nrec}' + (f'; crew list filed since rebuild: {ncrew}' if ncrew is not None else ''))
