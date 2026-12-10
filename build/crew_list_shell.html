@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>NM Crew Pull List (all parcels)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a clerk's search counter. Sticky filter bar over a dense ledger table; catalogue is a parcel register with expandable source cards. */
+:root{
+  --bg:#f6f5f1; --panel:#ffffff; --fg:#1d2228; --muted:#5d6670; --line:#dcd9d0; --accent:#8a4b16; --accent-soft:#f3e6d8;
+  --ok:#2f6b3a; --ok-bg:#e3f0e4; --warn:#8a6100; --warn-bg:#f8eccc; --bad:#9b2c2c; --bad-bg:#f6dede; --link:#1f5a8a;
+  --f-display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif; --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#16191d; --panel:#1e2227; --fg:#e7e4dc; --muted:#9aa2ab; --line:#333a42; --accent:#e0a36b; --accent-soft:#3a2b1d;
+  --ok:#8fd39b; --ok-bg:#1f3324; --warn:#e8c46a; --warn-bg:#3a3018; --bad:#f09a9a; --bad-bg:#3d2224; --link:#8cc2ee; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#16191d; --panel:#1e2227; --fg:#e7e4dc; --muted:#9aa2ab; --line:#333a42; --accent:#e0a36b; --accent-soft:#3a2b1d;
+  --ok:#8fd39b; --ok-bg:#1f3324; --warn:#e8c46a; --warn-bg:#3a3018; --bad:#f09a9a; --bad-bg:#3d2224; --link:#8cc2ee; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;line-height:1.45}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--panel)}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));max-width:1400px;margin:0 auto}
+header{background:var(--panel);border-bottom:1px solid var(--line)}
+header .wrap{padding-block:18px 0;display:grid;gap:10px}
+h1{font-family:var(--f-display);font-weight:600;font-size:26px;letter-spacing:.01em;margin:0;text-wrap:balance}
+.sub{color:var(--muted);max-width:75ch;margin:0}
+.flag{display:inline-block;font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;background:var(--bad-bg);color:var(--bad);padding:2px 7px;border-radius:3px;margin-right:6px}
+.stats{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px;color:var(--muted)}
+.stats b{color:var(--fg);font-variant-numeric:tabular-nums;font-weight:600}
+nav{display:flex;gap:4px;margin-top:6px}
+nav a{padding:9px 14px;color:var(--muted);text-decoration:none;font-weight:500;border-bottom:3px solid transparent}
+nav a[aria-current="page"]{color:var(--fg);border-color:var(--accent)}
+nav a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.bar .wrap{padding-block:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input[type=search],select{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:7px 9px;min-width:0}
+input[type=search]{flex:1 1 260px}
+select{flex:0 1 auto;max-width:220px}
+.count{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;margin-left:auto}
+main .wrap{padding-block:14px 40px}
+.tbl{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:4px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{position:sticky;top:0;background:var(--panel);text-align:left;font-weight:600;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.mono{font-family:var(--f-mono);font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bp{font-family:var(--f-mono);font-weight:500;white-space:nowrap}
+.cat{display:inline-block;font-size:11px;padding:1px 6px;border-radius:3px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.note{color:var(--warn);font-size:12px}
+.src a{color:var(--link);font-size:12px;text-decoration:none}
+.src a:hover{text-decoration:underline}
+.more{margin:14px 0;display:flex;justify-content:center}
+button{font:inherit;cursor:pointer;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:7px 14px}
+button:hover{border-color:var(--accent)}
+.chip{display:inline-block;font-size:11.5px;font-weight:500;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.c-ok{background:var(--ok-bg);color:var(--ok)} .c-warn{background:var(--warn-bg);color:var(--warn)} .c-bad{background:var(--bad-bg);color:var(--bad)}
+.reg{display:grid;gap:6px}
+details.p{background:var(--panel);border:1px solid var(--line);border-radius:4px}
+details.p>summary{list-style:none;cursor:pointer;padding:10px 12px;display:grid;grid-template-columns:minmax(0,110px) minmax(0,150px) minmax(0,1fr) auto;gap:4px 14px;align-items:center}
+details.p>summary::-webkit-details-marker{display:none}
+details.p[open]>summary{border-bottom:1px solid var(--line)}
+.own{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.own small{color:var(--muted);margin-left:6px}
+.body{padding:10px 12px 14px;display:grid;gap:10px}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;font-size:13px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.files{display:grid;gap:4px}
+.file{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:13px}
+.file .k{font-family:var(--f-mono);font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;min-width:68px}
+.file a{color:var(--link)}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+@media (max-width:640px){details.p>summary{grid-template-columns:minmax(0,1fr) auto}.own{grid-column:1/-1}h1{font-size:22px}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+
+.pr{display:inline-block;font-family:var(--f-mono);font-size:11px;padding:1px 6px;border-radius:3px;background:var(--accent-soft);color:var(--accent)}
+.where{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>NM Crew Pull List · all 287 pending parcels</h1>
+  <p class="sub"><span class="flag">Not examined</span>The same rows as the SharePoint workbook "FAT NM - Crew pull lists by priority (current).xlsx" (rebuilt <span id="built"></span> from the upload scan as of <span id="asof"></span>). Quay goes to Colin, Curry to Hanna; work each priority top to bottom. First American copy rules applied (old released mortgages, lease assignments and outside-chain O&amp;G are off this list). Copy in = already on SharePoint in another parcel folder or the TitleMind-Ken Archive: copy, do not pull. On agent runsheet = cited on the parcel's runsheet, on no list, already on SharePoint (agents check). On file marks rows filed in the parcel's Documents folder since the rebuild (checked <span id="chk">at rebuild</span>). Machine-read: confirm every row against the recorded instrument.</p>
+  <div class="stats" id="stats"></div>
+  <nav aria-label="Pages"><a href="../">Home</a><a href="./" aria-current="page">Crew pull list</a><a href="../pull-list/">Starter pull list</a><a href="../catalog/">Catalog</a></nav>
+</div></header>
+<div class="bar"><div class="wrap">
+  <input type="search" id="q" placeholder="Search name, book/page (e.g. 461/633), instrument #, APN, agent…" aria-label="Search the crew list">
+  <select id="fc" aria-label="County"><option value="">All counties</option></select>
+  <select id="fp" aria-label="Priority"><option value="">All priorities</option></select>
+  <select id="fa" aria-label="Agent"><option value="">All agents</option></select>
+  <select id="ft" aria-label="Doc type"><option value="">All doc types</option></select>
+  <select id="fo" aria-label="Status"><option value="p" selected>Still to pull</option><option value="i">Index requests</option><option value="y">On file since rebuild</option><option value="c">Copy in (on SharePoint elsewhere)</option><option value="r">On agent runsheet, not on list</option><option value="">All rows</option></select>
+  <select id="fs" aria-label="Sort"><option value="">Sort: list order</option><option value="b">Sort: by book and page</option></select>
+  <span class="count" id="cnt"></span>
+</div></div>
+<main><div class="wrap">
+  <div class="tbl"><table><thead><tr><th>Pri</th><th>Parcel</th><th>Agent</th><th>Type</th><th>Book/Page or Inst #</th><th>Dated</th><th>Recorded</th><th>Grantor</th><th>Grantee</th><th>Also for</th><th>Source / note</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="more"><button id="more" type="button">Show 300 more</button></div>
+</div></main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D=JSON.parse(document.getElementById('data').textContent),R=D.R;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>n.toLocaleString('en-US');
+$('built').textContent=D.built;$('asof').textContent=D.asof;if(D.checked)$('chk').textContent=D.checked;
+const P=R.filter(r=>r[15]==='p'),todo=P.filter(r=>!r[17]);
+const by=(a,c)=>a.filter(r=>r[0]===c).length;
+$('stats').innerHTML=`<span><b>${fmt(todo.length)}</b> documents still to pull (Quay ${fmt(by(todo,'Quay'))}, Curry ${fmt(by(todo,'Curry'))})</span><span><b>${fmt(P.length-todo.length)}</b> filed since rebuild</span><span><b>${fmt(R.filter(r=>r[15]==='i').length)}</b> index requests</span><span><b>${fmt(R.filter(r=>r[15]==='c').length)}</b> copy in</span><span><b>${fmt(R.filter(r=>r[15]==='r').length)}</b> on agent runsheets</span>`;
+const opt=(sel,vals)=>{for(const v of vals){const o=document.createElement('option');o.value=v;o.textContent=v;sel.appendChild(o)}};
+opt($('fc'),[...new Set(R.map(r=>r[0]))]);opt($('fp'),[...new Set(R.map(r=>r[1]).filter(Boolean))].sort());opt($('fa'),[...new Set(R.map(r=>r[11]).filter(Boolean))].sort());opt($('ft'),[...new Set(R.map(r=>(r[2]||'').toUpperCase()).filter(Boolean))].sort());
+const idx=R.map(r=>[r[0],r[1],r[2],r[3]+'/'+r[4],r[3]+'-'+r[4],r[5],r[6],r[7],r[8],r[9],r[10],r[11],r[12],r[13],r[14],r[16]].join(' ').toLowerCase());
+const bn=x=>{const n=parseInt(x,10);return isNaN(n)?1e9:n};
+let hits=[],shown=0;
+function run(){
+  const q=$('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean),c=$('fc').value,p=$('fp').value,a=$('fa').value,ty=$('ft').value,o=$('fo').value,so=$('fs').value;
+  hits=[];for(let i=0;i<R.length;i++){const r=R[i];if(c&&r[0]!==c)continue;if(p&&r[1]!==p)continue;if(a&&r[11]!==a)continue;if(ty&&(r[2]||'').toUpperCase()!==ty)continue;
+    if(o==='p'&&(r[15]!=='p'||r[17]))continue;if(o==='y'&&!r[17])continue;if(o==='i'&&r[15]!=='i')continue;if(o==='c'&&r[15]!=='c')continue;if(o==='r'&&r[15]!=='r')continue;
+    if(q.length&&!q.every(t=>idx[i].includes(t)))continue;hits.push(i)}
+  if(so==='b')hits.sort((x,y)=>{const a=R[x],b=R[y];return a[0].localeCompare(b[0])||bn(a[3])-bn(b[3])||bn(a[4])-bn(b[4])||a[5].localeCompare(b[5])});
+  shown=0;$('rows').innerHTML='';page();
+}
+function page(){
+  const out=[],end=Math.min(hits.length,shown+300);
+  for(let j=shown;j<end;j++){const r=R[hits[j]];
+    const bp=r[15]==='i'?`${esc(r[3])}<div class="where">${esc(r[4])}</div>`:(r[3]||r[4]?`${esc(r[3])}/${esc(r[4])}`:'')+(r[5]?`${r[3]?'<br>':''}${esc(r[5])}`:'');
+    const st=r[17]?`<a href="${esc(r[17])}" target="_blank" rel="noopener"><span class="chip c-ok">On file</span></a>`:r[15]==='c'?'<span class="chip c-warn">Copy in</span>':r[15]==='r'?'<span class="chip c-warn">Agent check</span>':r[15]==='i'?'<span class="chip c-bad">Index request</span>':'<span class="chip">Pull</span>';
+    const note=(r[14]?`<div class="note">${esc(r[14])}</div>`:'')+(r[16]?`<div class="where">${esc(r[16])}</div>`:'');
+    out.push(`<tr><td><span class="pr">${esc(r[1])}</span></td><td class="mono">${esc(r[10])}<div class="where">${esc(r[0])}</div></td><td>${esc(r[11])}</td><td class="mono">${esc(r[2])}</td><td class="bp">${bp}</td><td class="mono">${esc(r[6])}</td><td class="mono">${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td><td class="where">${esc(r[12])}</td><td><div class="where">${esc(r[13])}</div>${note}</td><td>${st}</td></tr>`)}
+  $('rows').insertAdjacentHTML('beforeend',out.join(''));shown=end;
+  $('cnt').textContent=hits.length?`Showing ${fmt(shown)} of ${fmt(hits.length)}`:'No matching rows';
+  $('more').parentElement.hidden=shown>=hits.length;
+}
+$('more').onclick=page;
+let tm;for(const id of ['q','fc','fp','fa','ft','fo','fs'])$(id).addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(run,120)});
+run();
+</script>
+</body>
+</html>
