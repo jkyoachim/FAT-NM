@@ -82,7 +82,7 @@ details.p[open]>summary{border-bottom:1px solid var(--line)}
 <body>
 <header><div class="wrap">
   <h1>NM Crew Pull List · all 287 pending parcels</h1>
-  <p class="sub"><span class="flag">Not examined</span>The same rows as the SharePoint workbook "FAT NM - Crew pull lists by priority (2026-12-10).xlsx" (rebuilt <span id="built"></span> from the upload scan as of <span id="asof"></span>). Quay goes to Colin, Curry to Hanna; work each priority top to bottom. First American copy rules applied (old released mortgages, lease assignments and outside-chain O&amp;G are off this list). Copy in = already on SharePoint in another parcel folder or the TitleMind-Ken Archive: copy, do not pull. On agent runsheet = cited on the parcel's runsheet, on no list, already on SharePoint (agents check). On file marks rows filed in the parcel's Documents folder since the rebuild (checked <span id="chk">at rebuild</span>). Machine-read: confirm every row against the recorded instrument.</p>
+  <p class="sub"><span class="flag">Not examined</span>The same rows as the SharePoint workbook "<span id="wbname">FAT NM - Crew pull lists by priority (2026-12-10).xlsx</span>" (rebuilt <span id="built"></span> from the upload scan as of <span id="asof"></span>). Quay goes to Colin, Curry to Hanna; work each priority top to bottom. First American copy rules applied (old released mortgages, lease assignments and outside-chain O&amp;G are off this list). Copy in = already on SharePoint in another parcel folder or the TitleMind-Ken Archive: copy, do not pull. On agent runsheet = cited on the parcel's runsheet, on no list, already on SharePoint (agents check). On file marks rows filed in the parcel's Documents folder since the rebuild (checked <span id="chk">at rebuild</span>). Machine-read: confirm every row against the recorded instrument.</p>
   <div class="stats" id="stats"></div>
   <nav aria-label="Pages"><a href="../">Home</a><a href="./" aria-current="page">Crew pull list</a><a href="../pull-list/">Starter pull list</a><a href="../catalog/">Catalog</a></nav>
 </div></header>
@@ -106,7 +106,7 @@ const D=JSON.parse(document.getElementById('data').textContent),R=D.R;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=n=>n.toLocaleString('en-US');
-$('built').textContent=D.built;$('asof').textContent=D.asof;if(D.checked)$('chk').textContent=D.checked;
+$('built').textContent=D.built;if(D.wb)$('wbname').textContent=D.wb;$('asof').textContent=D.asof;if(D.checked)$('chk').textContent=D.checked;
 const P=R.filter(r=>r[15]==='p'),todo=P.filter(r=>!r[17]);
 const by=(a,c)=>a.filter(r=>r[0]===c).length;
 $('stats').innerHTML=`<span><b>${fmt(todo.length)}</b> documents still to pull (Quay ${fmt(by(todo,'Quay'))}, Curry ${fmt(by(todo,'Curry'))})</span><span><b>${fmt(P.length-todo.length)}</b> filed since rebuild</span><span><b>${fmt(R.filter(r=>r[15]==='i').length)}</b> index requests</span><span><b>${fmt(R.filter(r=>r[15]==='c').length)}</b> copy in</span><span><b>${fmt(R.filter(r=>r[15]==='r').length)}</b> on agent runsheets</span>`;

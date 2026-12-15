@@ -1,5 +1,5 @@
 """Build crew-list/index.html (all 287 pending parcels) from the crew pull list workbook
-"FAT NM - Crew pull lists by priority (current).xlsx" (rebuilt 12/10/2026 from the 12:05 PM scan).
+the crew pull list workbook (from 12/15 a new dated file each weekday, built by build/crew_daily.py).
 
 Usage: python3 build/build_crew_list.py "<workbook.xlsx>" <repo dir>
 The hourly scan keeps the On file column current through build/refresh_onfile.py (crew-list section).
@@ -44,6 +44,7 @@ sub = s(wb['Summary']['A2'].value)
 m = re.search(r'as of (.+?)\. ', sub)
 asof = m.group(1) if m else ''
 tpl = open(f'{repo}/build/crew_list_shell.html', encoding='utf-8').read()
-blob = json.dumps({'R': R, 'built': built, 'asof': asof}, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+import os
+blob = json.dumps({'R': R, 'built': built, 'asof': asof, 'wb': os.path.basename(wbfn)}, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
 open(f'{repo}/crew-list/index.html', 'w', encoding='utf-8').write(tpl.replace('__DATA__', blob))
 print(len(R), 'rows', {k: sum(1 for r in R if r[15] == k) for k in 'picr'})
