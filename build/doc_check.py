@@ -252,7 +252,7 @@ def match():
             new.append(x['path'])
     wr('Claude reads (auto).csv', sorted(reads.values(), key=lambda r: r['read_at']), RCOLS)
     copies = []; seen = {}; ledger = []; req = load_requests()
-    done = {(r['src'], r['apn']) for r in rd('Doc check copies (auto).csv', need=False) if r.get('result', '').startswith('copied')}
+    done = {(r['src'], r['apn']) for r in rd('Doc check copies (auto).csv', need=False) if r.get('result', '').startswith(('copied', 'exists', 'removed'))}
     for r in nf:
         o, d = base_outcome(r, seen)
         row = dict(created=r['created'], county=r['county'], area=r['area'], apn=r['apn'], ext=r['ext'], path=r['path'],
