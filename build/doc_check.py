@@ -27,6 +27,7 @@ Outcomes (every new file gets exactly one):
   not a title document   read and found not to be a recorded title document, or not a document file (workbook, image of
                          a form, etc.), or a project deliverable / management file
   duplicate              same document as another new file (same county + book-page / instrument, or same size + name)
+  archive copy           in an archive folder (older work, not a new crew upload)
   needs a person         read, but no confident parcel; best guess given
   not read yet           waiting for a later run
 """
@@ -109,7 +110,7 @@ def load_need():
 def named_on_file(r, need, have, where, digits):
     """a named upload outside the parcel folders: is that document already in the parcel folders?
     -> detail text, or '' when it must still be read"""
-    if r['area'] != 'incoming' or not r['name_ref']: return ''
+    if r['area'] not in ('incoming', 'county-records') or not r['name_ref']: return ''
     k = ref_key(r['county'], r['name_ref'])
     if not k: return ''
     apns = sorted({x['apn'] for x in need.get(k, [])})
@@ -140,7 +141,7 @@ def load_requests():
 
 def requested_copies(r, req, have, digits, parcels):
     """a named upload in Incoming whose book-page / instrument an agent asked for in Basecamp: copy to that parcel."""
-    if r['area'] != 'incoming' or not r['name_ref']: return None
+    if r['area'] not in ('incoming', 'county-records') or not r['name_ref']: return None
     k = ref_key(r['county'], r['name_ref'])
     if not k or k not in req: return None
     cps = []; already = []
@@ -160,14 +161,18 @@ def base_outcome(r, seen):
     if r['copied_to']: return 'filed by name', 'copied into ' + r['copied_to']
     dk = ref_key(r['county'], r['name_ref']) if r['name_ref'] else None
     sk = (r['bytes'], re.sub(r'\s*\(\d+\)$', '', os.path.splitext(os.path.basename(r['path']))[0]).lower())
+    if re.match(r'(?i)^\s*Section\s*\d.*No\.?\s*\d+', os.path.basename(r['path'])) or '\\_Index Pages by Section' in r['path']:
+        return 'index or abstract', 'index page / First Title printout'
     if area in ('parcel-documents', 'parcel-ia', 'parcel-other'):
         if area == 'parcel-ia': return 'in a parcel folder', 'Indexes & Abstracts of ' + r['apn']
+        if area == 'parcel-other': return 'in a parcel folder', 'agent file in the parcel folder of ' + r['apn']
         if ext not in DOCEXT: return 'not a title document', 'file type .' + ext + ' in parcel ' + r['apn']
         if r['name_ref']: return 'in a parcel folder', f"{r['apn']} (named {r['name_ref']})"
         return '', ''   # unnamed crew file in a parcel folder: read it so it counts on the pull lists
     if r.get('same_file_in'): return 'already on file', 'same file already in ' + r['same_file_in']
     if area == 'cherie': return 'index or abstract', 'Abstracts - Cherie (section copy by the scan)'
     if area in ('project-folder', 'management'): return 'not a title document', area + ' file'
+    if re.search(r'(?i)\\(Mays archived|Archive)\\', r['path']): return 'archive copy', 'older work kept in an archive folder'
     if ext not in DOCEXT: return 'not a title document', 'file type .' + ext
     for k in (dk, ('sz',) + sk):
         if k and k in seen: return 'duplicate', 'same document as ' + seen[k]
@@ -188,7 +193,9 @@ def plan():
         if named_on_file(r, need, have, where, digits): continue
         if (r['path'], str(r['bytes'])) in reads: continue
         todo.append(r)
+    pri = {'incoming': 0, 'parcel-documents': 0, 'county-records': 1}
     todo.sort(key=lambda r: r['created'], reverse=True)
+    todo.sort(key=lambda r: pri.get(r['area'], 2))
     wr('to_read.csv', todo[:A.limit], list(nf[0].keys()))
     print(json.dumps(dict(new_files=len(nf), to_read_total=len(todo), this_run=min(len(todo), A.limit))))
 
