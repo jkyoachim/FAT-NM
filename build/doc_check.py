@@ -93,6 +93,33 @@ def onfile_index(onf):
     return have, where, digits
 
 
+def load_need():
+    pull = rd('pull-index.csv') + rd('pull-index-firsttitle.csv', need=False)
+    need = collections.defaultdict(list)   # (county,'bp',b,p) / (county,'inst',x) -> [pull rows]
+    for r in pull:
+        if not r['book']: continue
+        b, p = n(r['book']), n(r['page'])
+        need[(r['county'], 'bp', b, p)].append(r)
+        if re.fullmatch(r'(19|20)\d\d', b) and re.fullmatch(r'\d{8}', str(r['page']).strip()):
+            need[(r['county'], 'inst', b + str(r['page']).strip())].append(r)
+    return need
+
+
+def named_on_file(r, need, have, where, digits):
+    """a named upload outside the parcel folders: is that document already in the parcel folders?
+    -> detail text, or '' when it must still be read"""
+    if r['area'] != 'incoming' or not r['name_ref']: return ''
+    k = ref_key(r['county'], r['name_ref'])
+    if not k: return ''
+    apns = sorted({x['apn'] for x in need.get(k, [])})
+    if apns:
+        miss = [a for a in apns if not ((k[1:] in have[a]) if k[1] == 'bp' else (k[2] in digits.get(a, '')))]
+        if not miss: return 'already in ' + ', '.join(apns)
+        return ''
+    if k[1] == 'bp' and where.get(k): return 'not on a pull list; already in ' + ', '.join(sorted(where[k]))
+    return ''
+
+
 def load_requests():
     """agents' Basecamp document requests: (county,'bp',b,p) / (county,'inst',x) -> {apn}. From the Basecamp doc check's
     request log and the 11/19-12/10 request extract (both optional)."""
@@ -150,12 +177,13 @@ def base_outcome(r, seen):
 def plan():
     nf, onf, reads = load_common()
     have, where, digits = onfile_index(onf)
-    req = load_requests(); parcels = {p['apn']: p for p in rd('parcels.csv')}
+    req = load_requests(); parcels = {p['apn']: p for p in rd('parcels.csv')}; need = load_need()
     seen = {}; todo = []
     for r in nf:
         o, _ = base_outcome(r, seen)
         if o: continue
         if requested_copies(r, req, have, digits, parcels): continue
+        if named_on_file(r, need, have, where, digits): continue
         if (r['path'], str(r['bytes'])) in reads: continue
         todo.append(r)
     todo.sort(key=lambda r: r['created'], reverse=True)
@@ -189,14 +217,7 @@ def match():
     nf, onf, reads = load_common()
     have, where, digits = onfile_index(onf)
     parcels = {p['apn']: p for p in rd('parcels.csv')}
-    pull = rd('pull-index.csv') + rd('pull-index-firsttitle.csv', need=False)
-    need = collections.defaultdict(list)   # (county,'bp',b,p) / (county,'inst',x) -> [pull rows]
-    for r in pull:
-        if not r['book']: continue
-        b, p = n(r['book']), n(r['page'])
-        need[(r['county'], 'bp', b, p)].append(r)
-        if re.fullmatch(r'(19|20)\d\d', b) and re.fullmatch(r'\d{8}', str(r['page']).strip()):
-            need[(r['county'], 'inst', b + str(r['page']).strip())].append(r)
+    need = load_need()
     parties = collections.defaultdict(set)
     chain = collections.defaultdict(set)   # apn -> surnames anywhere in its pull list (its chain of title)
     for r in rd('pull-parties.csv'):
@@ -237,6 +258,8 @@ def match():
                 row.update(outcome='filed by request', detail=('copied into ' + ', '.join(prev)) if prev and not [c for c in cps if (r['path'], c['apn']) not in done] else 'copy into ' + ', '.join(c['apn'] for c in cps) + ' (agent asked in Basecamp)')
             else:
                 row.update(outcome='already on file', detail='asked for in Basecamp; already in ' + ', '.join(already))
+        elif not o and named_on_file(r, need, have, where, digits):
+            row.update(outcome='already on file', detail=named_on_file(r, need, have, where, digits))
         elif not o:
             rr = reads.get((r['path'], str(r['bytes'])))
             if not rr:
