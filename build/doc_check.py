@@ -342,8 +342,8 @@ def judge(r, rr, need, have, digits, parties, secs, bysec, parcels, chain):
             weak.append(f"{a} ({'type differs' if not type_ok else 'no name or land match'})")
     if cps:
         return 'filed by reading', 'copy into ' + ', '.join(c['apn'] for c in cps) + (('; already on file in ' + ', '.join(already)) if already else ''), guess, cps
-    if already and not weak:
-        return 'already on file', 'already in ' + ', '.join(already), guess, []
+    if already:
+        return 'already on file', 'already in ' + ', '.join(already) + (('; not for ' + '; '.join(weak)) if weak else ''), guess, []
     return 'needs a person', 'pull list number matches but ' + '; '.join(weak), guess, []
 
 
@@ -374,14 +374,21 @@ def log():
     allr = old + res
     wr('Doc check copies (auto).csv', allr, ['at', 'src', 'apn', 'new_name', 'result', 'item_id'])
     led = rd('Doc check ledger (auto).csv')
-    ok = collections.defaultdict(list); bad = collections.defaultdict(list)
+    ok = collections.defaultdict(list); bad = collections.defaultdict(list); there = collections.defaultdict(list)
     for r in res:
-        (ok if r['result'].startswith('copied') else bad)[r['src']].append(r['apn'] + ('' if r['result'].startswith('copied') else ' (' + r['result'] + ')'))
+        rs = r['result'].strip().lower()
+        if rs.startswith('copied'): ok[r['src']].append(r['apn'])
+        elif rs.startswith('exist') or 'already exists' in rs or 'namealreadyexists' in rs:
+            there[r['src']].append(r['apn'])  # the copy was already in that folder: on file, not a failure
+        else: bad[r['src']].append(r['apn'] + ' (' + r['result'] + ')')
     for r in led:
-        if r['outcome'] == 'filed by reading' and r['path'] in bad and r['path'] not in ok:
-            r['outcome'] = 'needs a person'; r['detail'] = 'copy failed: ' + ', '.join(bad[r['path']])
-        elif r['path'] in ok:
-            r['detail'] = 'copied into ' + ', '.join(ok[r['path']])
+        p = r['path']
+        if r['outcome'] == 'filed by reading' and p in bad and p not in ok:
+            r['outcome'] = 'needs a person'; r['detail'] = 'copy failed: ' + ', '.join(bad[p]) + ((('; already in ' + ', '.join(there[p])) if there[p] else ''))
+        elif p in ok:
+            r['detail'] = 'copied into ' + ', '.join(ok[p]) + ((('; already in ' + ', '.join(there[p])) if there[p] else ''))
+        elif p in there and r['outcome'] in ('filed by reading', 'needs a person'):
+            r['outcome'] = 'already on file'; r['detail'] = 'already in ' + ', '.join(there[p])
     write_ledger(led)
     print(open(J('summary.json')).read())
 
