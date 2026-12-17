@@ -124,11 +124,21 @@ for it in kit['items']:
     out[it['county']].append(it)
 left = collections.Counter(a for c in out for it in out[c] for a in [it['primary']] + list(it['others']))
 idx = []; IDX_SRC = 'kit'
+# The hourly scan also writes its index check into the read_as column of the Indexes & Abstracts rows of the On file status
+# ('index' / 'not index'), so without --indexfile the same requests are built from onfile.csv.
+irows = None
+iamark = collections.defaultdict(list)
+for r in onf:
+    if r['kind'] == 'Indexes & Abstracts' and r.get('read_as') in ('index', 'not index'): iamark[r['apn']].append(r['read_as'])
+if not A.indexfile and iamark:
+    seen_c = {r['apn']: r['county'] for r in onf}
+    cat0 = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>', open(A.catalog, encoding='utf-8').read(), re.S).group(1).replace('<\\/', '</'))
+    irows = [dict(county=p[0], apn=p[2], has_index='yes' if 'index' in iamark.get(p[2], []) else 'no', ia_files=' | '.join(ia.get(p[2], []))) for p in cat0['P']]
 # 2026-12-17: index requests come from the scan's "Index on file (auto).csv" (an index is recognized by its name OR by being the
 # same file as an index scan kept elsewhere, e.g. Abstracts - Cherie\Index), so pages the crew has pulled come off the next day.
 # The kit's frozen 12/10 list is used only when that file is missing or looks incomplete.
-if A.indexfile and os.path.exists(A.indexfile):
-    irows = list(csv.DictReader(open(A.indexfile, encoding='utf-8-sig')))
+if irows is not None or (A.indexfile and os.path.exists(A.indexfile)):
+    if irows is None: irows = list(csv.DictReader(open(A.indexfile, encoding='utf-8-sig')))
     if len(irows) >= 250 and all(k in irows[0] for k in ('county', 'apn', 'has_index')):
         cat = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>', open(A.catalog, encoding='utf-8').read(), re.S).group(1).replace('<\\/', '</'))
         P = {p[2]: p for p in cat['P']}
