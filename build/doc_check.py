@@ -294,6 +294,9 @@ def judge(r, rr, need, have, digits, parties, secs, bysec, parcels, chain):
     county = r['county'] or rr.get('county', '')
     if str(rr['title_doc']).lower() in ('no', 'false', '0'):
         return 'not a title document', 'read: ' + (rr['doc_type'] or rr['note'] or 'not a recorded document'), '', []
+    if re.search(r'INDEX|ABSTRACT|CHAIN OF TITLE', str(rr['doc_type'] or '').upper()):
+        sx = rr['sections'] or ''
+        return 'index or abstract', 'read as ' + str(rr['doc_type']) + ((' for ' + sx) if sx else ''), '', []
     keys = []
     if rr['book'] and rr['page']: keys.append((county, 'bp', n(rr['book']), n(rr['page'])))
     inst = re.sub(r'\D', '', str(rr['instrument'] or ''))
