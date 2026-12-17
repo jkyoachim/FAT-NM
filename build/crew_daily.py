@@ -7,6 +7,7 @@ Usage:
       --tracker "Site List - Linked Tracker - Additional Parcels.xlsx" --scan-time "12/15/2026 11:05 AM"
       --marks older.xlsx newer.xlsx ...   (earlier crew workbooks, OLDEST FIRST; a later file's mark wins)
       --date 2026-12-15 --out out/
+      [--indexfile "Index on file (auto).csv"]   (2026-12-17: live index requests; without it the frozen 12/10 list in the kit is used)
 Writes out/FAT NM - Crew pull lists by priority (<date>).xlsx and out/summary.json.
 
 The kit (Hourly scan/Daily crew build kit/crew-build-kit.json.gz on SharePoint, not in this public repo) holds every
@@ -24,6 +25,8 @@ ap.add_argument('--kit', required=True); ap.add_argument('--onfile', required=Tr
 ap.add_argument('--tracker', required=True); ap.add_argument('--marks', nargs='*', default=[])
 ap.add_argument('--scan-time', required=True); ap.add_argument('--date', required=True); ap.add_argument('--out', default='out')
 ap.add_argument('--prev-summary', default='')
+ap.add_argument('--indexfile', default='', help='"Index on file (auto).csv" from the hourly scan; index requests are built from its has_index=no rows')
+ap.add_argument('--catalog', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'catalog', 'index.html'))
 A = ap.parse_args()
 DAY = datetime.date.fromisoformat(A.date)
 NAME = f'FAT NM - Crew pull lists by priority ({A.date}).xlsx'
@@ -120,11 +123,39 @@ for it in kit['items']:
     it['prio'] = {'starter': 'P1', 'next': 'P2', 'other': 'P3'}[g] if it['county'] == 'Quay' else ('P1' if g in ('starter', 'next') else 'P2')
     out[it['county']].append(it)
 left = collections.Counter(a for c in out for it in out[c] for a in [it['primary']] + list(it['others']))
-idx = []
-for x in kit['idx']:
-    x = dict(x)
-    if 'note_prefix' in x: x['note'] = x['note_prefix'] + ('; '.join(ia[x['apn']]) or 'nothing')
-    idx.append(x)
+idx = []; IDX_SRC = 'kit'
+# 2026-12-17: index requests come from the scan's "Index on file (auto).csv" (an index is recognized by its name OR by being the
+# same file as an index scan kept elsewhere, e.g. Abstracts - Cherie\Index), so pages the crew has pulled come off the next day.
+# The kit's frozen 12/10 list is used only when that file is missing or looks incomplete.
+if A.indexfile and os.path.exists(A.indexfile):
+    irows = list(csv.DictReader(open(A.indexfile, encoding='utf-8-sig')))
+    if len(irows) >= 250 and all(k in irows[0] for k in ('county', 'apn', 'has_index')):
+        cat = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>', open(A.catalog, encoding='utf-8').read(), re.S).group(1).replace('<\\/', '</'))
+        P = {p[2]: p for p in cat['P']}
+        kidx = {x['apn']: x for x in kit['idx']}
+        for r in irows:
+            c, a = r['county'], r['apn']
+            if r['has_index'] != 'no' or c not in ('Quay', 'Curry') or a not in P: continue
+            p = P[a]; k = kidx.get(a, {})
+            have_ia = '; '.join(x.strip() for x in r.get('ia_files', '').split(' | ') if x.strip()) or 'nothing'
+            if c == 'Curry':
+                x = dict(county=c, prio='P3', what='Clerk tract index pages for the quarter(s) listed, patent to present', note='In the parcel folder now: ' + have_ia)
+            else:
+                ft = re.search(r'(?i)Section\s*\d.*No\.?\s*\d+', have_ia)
+                x = dict(county=c, prio='P4', what='Tract (S-T-R) index, patent to 1986, hand copy',
+                         note=('Only the First Title printout (1986 and later) is on file; no ground-team index or abstract for this quarter.' if ft and have_ia.count(';') == 0 else 'In the parcel folder now: ' + have_ia))
+            x.update(str=k.get('str') or p[4], q=k.get('q') or p[5], apn=a, owner=p[3], fa=p[1])
+            idx.append(x)
+        IDX_SRC = 'live'
+    else:
+        print(f'WARNING: {A.indexfile} has {len(irows)} rows or wrong columns; using the 12/10 index list in the kit', file=sys.stderr)
+elif A.indexfile:
+    print(f'WARNING: {A.indexfile} not found; using the 12/10 index list in the kit', file=sys.stderr)
+if IDX_SRC == 'kit':
+    for x in kit['idx']:
+        x = dict(x)
+        if 'note_prefix' in x: x['note'] = x['note_prefix'] + ('; '.join(ia[x['apn']]) or 'nothing')
+        idx.append(x)
 # ---------------- write
 wb = Workbook(); ws = wb.active; ws.title = 'Summary'
 H = Font(bold=True, color='FFFFFF'); HF = PatternFill('solid', fgColor='1F4E78')
@@ -205,7 +236,8 @@ for county in ('Quay', 'Curry'):
     for cc in ws[ws.max_row]: cc.alignment = wrap
 ws.append([])
 lines = [
-    "Sources, combined and de-duplicated by county + book + page (or instrument number): the 11/17 pull list and document catalogue; the starter and next-round workbooks; the ground-team index workbooks of 22 Quay parcels that had no list; and the 140 First Title Services plant printouts for Quay (1986 and later). New index pages or abstracts filed after 12/10 do not add rows by themselves; ask for a source refresh when a new index comes in.",
+    "Sources, combined and de-duplicated by county + book + page (or instrument number): the 11/17 pull list and document catalogue; the starter and next-round workbooks; the ground-team index workbooks of 22 Quay parcels that had no list; and the 140 First Title Services plant printouts for Quay (1986 and later). New index pages or abstracts filed after 12/10 do not add document rows by themselves; ask for a source refresh when a new index comes in.",
+    ("Index requests are rebuilt every day from what is in each parcel's Indexes & Abstracts folder (an index counts when its name says Index or it is the same file as an index scan in Abstracts - Cherie or the Quay County Indexes folder), so a pulled index comes off the next list." if IDX_SRC == 'live' else "Index requests are the 12/10 list (today's index check was not available)."),
     f"First American's rules (Mikaela, 10/21/2026): a released mortgage over 15 years old is not needed, nor its release or assignments; O&G leases met in the surface chain and their releases are needed; lease assignments and later mineral deeds outside the chain are not. {len(leftoff)} documents left off under these rules are on the 'Left off - FA rules' tab with the reason.",
     f"{len(agentref)} oil and gas leases, lease releases and mineral deeds signed by someone we do not see among the deed parties are on 'Agents only - O&G (crew skip)'. Crews do not pull these.",
     f"{len(elsewhere)} documents are already on SharePoint in another parcel's folder or in the TitleMind-Ken Archive; they are on 'In another parcel folder' for copying, not pulling. {len(kit['rs_rows'])} documents cited on agents' runsheets but on no list are on 'On runsheet, not on list' (from the 12/10 recheck; for agents to check).",
@@ -258,6 +290,6 @@ summ = dict(name=NAME, date=A.date, scan_time=A.scan_time,
             counts={f'{c} {p}': v[1] for (c, p), v in sorted(counts.items())},
             quay_docs=len(out['Quay']), curry_docs=len(out['Curry']), left_off=len(leftoff), agents_only=len(agentref),
             elsewhere=len(elsewhere), marks_carried=len(used_marks) + len(used_idx), marks_total=len(marks) + len(idxmarks),
-            previous=OLD)
+            previous=OLD, index_requests_from=IDX_SRC, index_requests=len(idx))
 json.dump(summ, open(os.path.join(A.out, 'summary.json'), 'w'), indent=1)
 print(json.dumps(summ))
