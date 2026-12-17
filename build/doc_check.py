@@ -34,7 +34,7 @@ Outcomes (every new file gets exactly one):
 import argparse, csv, json, os, re, sys, collections
 
 ap = argparse.ArgumentParser()
-ap.add_argument('cmd', choices=['plan', 'match', 'log'])
+ap.add_argument('cmd', choices=['plan', 'match', 'log', 'union'])
 ap.add_argument('--dir', required=True)
 ap.add_argument('--limit', type=int, default=40)
 A = ap.parse_args()
@@ -393,4 +393,20 @@ def log():
     print(open(J('summary.json')).read())
 
 
-{'plan': plan, 'match': match, 'log': log}[A.cmd]()
+def union():
+    """before upload: fold in rows another run (or a person) saved since this run downloaded them, so overlapping runs
+    never drop each other's work. Reads the fresh copies from <dir>/latest/ and rewrites the two outputs in <dir>."""
+    for name, key in (('Claude reads (auto).csv', lambda r: (r['path'], str(r.get('bytes', '')))),
+                      ('Doc check copies (auto).csv', lambda r: (r['src'], r['apn'], r['new_name'], r['result'][:6]))):
+        mine = rd(name, need=False); fresh = rd(os.path.join('latest', name), need=False)
+        if not fresh: print(name, 'no fresh copy; kept', len(mine)); continue
+        have = {key(r) for r in mine}; add = [r for r in fresh if key(r) not in have]
+        cols = list((mine or fresh)[0].keys())
+        rows = mine + add
+        if name.startswith('Claude'): rows.sort(key=lambda r: r.get('read_at', ''))
+        else: rows.sort(key=lambda r: r.get('at', ''))
+        wr(name, rows, cols)
+        print(name, 'mine', len(mine), 'added from fresh', len(add), 'total', len(rows))
+
+
+{'plan': plan, 'match': match, 'log': log, 'union': union}[A.cmd]()
