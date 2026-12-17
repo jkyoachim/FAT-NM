@@ -19,8 +19,9 @@ input is downloaded from SharePoint at run time and every output is uploaded bac
 Outcomes (every new file gets exactly one):
   filed by name          the hourly scan copied it into the parcel(s) by its file name
   filed by reading       this check read it and copied it into the parcel(s)
-  filed by request       named by book-page / instrument that an agent asked for in Basecamp; copied into that parcel
-  already on file        the document (book-page or instrument) is already in every parcel folder that needs it
+  (a named upload an agent asked for in Basecamp is shown as 'needs a person' with the request, never copied by itself)
+  already on file        the document (book-page or instrument) is already in every parcel folder that needs it, or the
+                         same file (exact size) is already in a pending parcel's folder under any name or subfolder
   in a parcel folder     the crew put it straight into a pending parcel's Documents or Indexes & Abstracts folder
   index or abstract      a section index / abstract scan (Abstracts - Cherie etc.), handled by the scan's section copy
   not a title document   read and found not to be a recorded title document, or not a document file (workbook, image of
@@ -164,6 +165,7 @@ def base_outcome(r, seen):
         if ext not in DOCEXT: return 'not a title document', 'file type .' + ext + ' in parcel ' + r['apn']
         if r['name_ref']: return 'in a parcel folder', f"{r['apn']} (named {r['name_ref']})"
         return '', ''   # unnamed crew file in a parcel folder: read it so it counts on the pull lists
+    if r.get('same_file_in'): return 'already on file', 'same file already in ' + r['same_file_in']
     if area == 'cherie': return 'index or abstract', 'Abstracts - Cherie (section copy by the scan)'
     if area in ('project-folder', 'management'): return 'not a title document', area + ' file'
     if ext not in DOCEXT: return 'not a title document', 'file type .' + ext
@@ -250,12 +252,11 @@ def match():
                    outcome=o, detail=d, read_as='', best_guess='')
         rq = None if o else requested_copies(r, req, have, digits, parcels)
         if rq:
+            # 12/17: not copied automatically. The Garland leases an agent asked for were filed by the crew and later taken
+            # out of the parcel folder again (agent's choice), so a request match goes to a person instead.
             cps, already = rq
-            for c in cps:
-                if (r['path'], c['apn']) not in done: copies.append(c)
-            prev = sorted(a for (sp, a) in done if sp == r['path'])
-            if cps or prev:
-                row.update(outcome='filed by request', detail=('copied into ' + ', '.join(prev)) if prev and not [c for c in cps if (r['path'], c['apn']) not in done] else 'copy into ' + ', '.join(c['apn'] for c in cps) + ' (agent asked in Basecamp)')
+            if cps:
+                row.update(outcome='needs a person', detail='agent asked for it in Basecamp for ' + ', '.join(c['apn'] for c in cps) + '; not in that parcel folder now (check it was not removed on purpose)')
             else:
                 row.update(outcome='already on file', detail='asked for in Basecamp; already in ' + ', '.join(already))
         elif not o and named_on_file(r, need, have, where, digits):
