@@ -310,9 +310,19 @@ def judge(r, rr, need, have, digits, parties, secs, bysec, parcels, chain):
         # not on any pull list (agent requests, chain documents the lists missed): file it when the land read from the
         # document is a pending parcel's section AND a party on it is in that parcel's chain of title
         if keys and rsecs and str(rr['confidence']).lower() == 'high':
+            # FA copy rule (10/21): released mortgages over 15 years old are not needed; a pre-1976 mortgage is taken as released
+            yr = re.search(r'(1[89]\d\d|20\d\d)', str(rr.get('recorded') or ''))
+            yr = int(yr.group(1)) if yr else None
+            if yr is None and len(inst) == 12 and inst[:2] in ('19', '20'): yr = int(inst[:4])   # Quay instrument numbers start with the year
+            if yr is None and county == 'Curry' and str(rr['book']).isdigit() and int(rr['book']) < 150: yr = 1970   # Curry books under 150 are before about 1975
+            dt = str(rr['doc_type'] or '').upper()
+            if yr and ((re.search(r'REL|SAT', dt) and re.search(r'MTG|MORT|LIEN', dt) or re.fullmatch(r'(PARTIAL )?REL(EASE)?|SAT', dt.strip())) and yr < 2011
+                       or re.search(r'^(MTG|MORTGAGE|AM|ASSIGNMENT OF MORTGAGE|AMORTIZATION MORTGAGE|REAMORTIZATION AGREEMENT)$', dt.strip()) and yr < 1976):
+                return 'not needed', f'old mortgage/release ({yr}), not needed under the FA copy rule', guess, []
             k = keys[0]; cps = []; already = []
             for a in guess_apns:
                 if not (rnames & chain.get(a, set())): continue
+                if ('\\' + a + '\\') in r['path']: already.append(a); continue   # the file already sits in this parcel's folder
                 onf = (k[1:] in have[a]) if k[1] == 'bp' else (k[2] in digits.get(a, ''))
                 if onf: already.append(a); continue
                 cps.append(dict(src=r['path'], bytes=r['bytes'], apn=a, dest_folder=parcels[a]['folder'] + '\\Documents',
