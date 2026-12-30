@@ -34,11 +34,16 @@ rows = list(csv.DictReader(open(status_csv, encoding='utf-8-sig')))
 if len(rows) < 500:
     sys.exit(f'status file has only {len(rows)} rows; refusing to refresh from it')
 docs_bp, rec, ia = {}, {}, {}
+# 2026-12-30 (Jon): files in a parcel's Documents\DNP or Documents\Do Not Need folder were set aside by the agent as not part
+# of that parcel's chain. They still stop the row being asked for again, but the pages label them "Set aside (DNP)", and a
+# copy in the main Documents folder wins over a DNP copy (main-folder rows are read first).
+DNP_RE = re.compile(r'\\Documents\\(DNP|Do Not Need)\\', re.I)
+rows.sort(key=lambda r: bool(DNP_RE.search(r['path'])))
 for r in rows:
     if r['kind'] == 'Documents':
         if r['book'] and r['page']:
             docs_bp.setdefault((r['apn'], int(r['book']), int(r['page'])), url(r['path']))
-        n = r['name']
+        n = ('DNP / ' + r['name']) if DNP_RE.search(r['path']) else r['name']
         if not (n.startswith('SER-') or 'patent' in n.lower()):
             rec.setdefault(r['apn'], []).append(['Recorded doc', n, url(r['path'])])
     elif r['kind'] == 'Indexes & Abstracts':

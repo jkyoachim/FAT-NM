@@ -8,7 +8,7 @@ input is downloaded from SharePoint at run time and every output is uploaded bac
          writes to_read.csv  - pdf/tif/image files with no outcome yet, newest first, at most --limit
   match  python3 build/doc_check.py match --dir /tmp/dc
          reads  the same files + reads.jsonl (this run's readings, one JSON object per line), pull-index.csv,
-                pull-index-firsttitle.csv, pull-parties.csv, parcels.csv, curry-sections.csv, quay-sections.csv
+                pull-index-firsttitle.csv, pull-parties.csv, parcels.csv, curry-sections.csv, quay-sections.csv, hold.csv (optional)
          writes Claude reads (auto).csv  (all readings so far: earlier ones + this run's)
                 copies.csv               (confident matches to copy: src path, apn, dest folder path, new name)
                 Doc check ledger (auto).csv (one row per new file with its outcome; the outcomes add up to the total)
@@ -18,7 +18,8 @@ input is downloaded from SharePoint at run time and every output is uploaded bac
 
 Outcomes (every new file gets exactly one):
   filed by name          the hourly scan copied it into the parcel(s) by its file name
-  filed by reading       this check read it and copied it into the parcel(s)
+  filed by reading       this check read it and copied it into the parcel(s); a document on a parcel's pull list whose
+                         land (read from the document) is outside that parcel goes into the parcel's DNP folder (Jon 12/30)
   (a named upload an agent asked for in Basecamp is shown as 'needs a person' with the request, never copied by itself)
   already on file        the document (book-page or instrument) is already in every parcel folder that needs it, or the
                          same file (exact size) is already in a pending parcel's folder under any name or subfolder
@@ -41,6 +42,7 @@ A = ap.parse_args()
 D = A.dir
 J = lambda *p: os.path.join(D, *p)
 DOCEXT = {'pdf', 'tif', 'tiff', 'jpg', 'jpeg', 'png'}
+DNPDIR = {}
 
 
 def rd(name, need=True):
@@ -83,7 +85,17 @@ def load_common():
     return nf, onf, reads
 
 
+DNP_RE = re.compile(r'\\Documents\\(DNP|Do Not Need)\\', re.I)   # agents' set-aside folders inside a parcel's Documents
+
+
 def onfile_index(onf):
+    """have counts the parcel's DNP / Do Not Need subfolders too, on purpose (Jon 12/30): a document an agent set aside
+    there is never copied back into that parcel's main Documents folder."""
+    global DNPDIR
+    DNPDIR = {}   # apn -> its existing set-aside folder (path relative to the drive, as in parcels.csv)
+    for r in onf:
+        m = DNP_RE.search(r['path'])
+        if m and r['apn'] not in DNPDIR: DNPDIR[r['apn']] = m.group(1)
     have = collections.defaultdict(set)   # apn -> {('bp',b,p) / ('inst',x)}
     where = collections.defaultdict(set)  # (county,'bp',b,p) -> apns holding it
     digits = collections.defaultdict(str)
@@ -283,8 +295,16 @@ def match():
                 if prev and row['outcome'] in ('already on file', 'filed by reading'):
                     row.update(outcome='filed by reading', detail='copied into ' + ', '.join(prev))
         ledger.append(row)
+    # hold.csv 'pull' rows (parcels whose pull list came from a wrong index sheet): never copy into them; a person decides
+    held = {h['apn'].strip() for h in rd('hold.csv', need=False) if h.get('kind') == 'pull' and h.get('apn')}
+    if held:
+        hc = [c for c in copies if c['apn'] in held]
+        copies = [c for c in copies if c['apn'] not in held]
+        for row in ledger:
+            if any(c['src'] == row['path'] for c in hc) and not any(c['src'] == row['path'] for c in copies):
+                row.update(outcome='needs a person', detail='planned copy into a held parcel (hold.csv): ' + ', '.join(sorted({c['apn'] for c in hc if c['src'] == row['path']})))
     for c in copies: c['src_area'] = 'parcel' if c['src'].count('\\File Numbers\\') else 'other'
-    wr('copies.csv', copies, ['src', 'bytes', 'apn', 'dest_folder', 'new_name', 'why', 'src_area'])
+    wr('copies.csv', copies, ['src', 'bytes', 'apn', 'dest_folder', 'new_name', 'why', 'src_area', 'dnp'])
     write_ledger(ledger)
     print(json.dumps(dict(read_this_run=len(new), copies_planned=len(copies), outcomes=collections.Counter(r['outcome'] for r in ledger), total=len(ledger))))
 
@@ -347,14 +367,22 @@ def judge(r, rr, need, have, digits, parties, secs, bysec, parcels, chain):
         type_ok = tf < 0 or lf < 0 or tf == lf
         name_ok = bool(rnames & parties.get(k, set()))
         land_ok = bool(rsecs & secs.get(a, set()))
-        if type_ok and (name_ok or land_ok):
+        land_out = bool(rsecs) and bool(secs.get(a)) and not land_ok
+        if type_ok and land_out:
+            # 2026-12-30 (Jon): on this parcel's pull list (it came up in the chain) but the land read from the document is
+            # outside the parcel: copy it, straight into the parcel's DNP folder, never its main Documents folder
+            nm = copy_name(k, row['doctype'] or rr['doc_type'], r['ext'])
+            cps.append(dict(src=r['path'], bytes=r['bytes'], apn=a, dest_folder=parcels[a]['folder'] + '\\Documents\\' + DNPDIR.get(a, 'DNP'),
+                            new_name=nm, dnp='yes',
+                            why=f"on pull list {row['doctype']} {'/'.join(k[2:])} but land read ({', '.join(sorted(rsecs))}) is outside the parcel: DNP"))
+        elif type_ok and (name_ok or land_ok):
             nm = copy_name(k, row['doctype'] or rr['doc_type'], r['ext'])
             cps.append(dict(src=r['path'], bytes=r['bytes'], apn=a, dest_folder=parcels[a]['folder'] + '\\Documents', new_name=nm,
                             why=('names ' if name_ok else '') + ('land ' if land_ok else '') + f"match pull list {row['doctype']} {'/'.join(k[2:])}"))
         else:
             weak.append(f"{a} ({'type differs' if not type_ok else 'no name or land match'})")
     if cps:
-        return 'filed by reading', 'copy into ' + ', '.join(c['apn'] for c in cps) + (('; already on file in ' + ', '.join(already)) if already else ''), guess, cps
+        return 'filed by reading', 'copy into ' + ', '.join(c['apn'] + (' (DNP)' if c.get('dnp') else '') for c in cps) + (('; already on file in ' + ', '.join(already)) if already else ''), guess, cps
     if already:
         return 'already on file', 'already in ' + ', '.join(already) + (('; not for ' + '; '.join(weak)) if weak else ''), guess, []
     return 'needs a person', 'pull list number matches but ' + '; '.join(weak), guess, []

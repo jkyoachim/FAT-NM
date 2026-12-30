@@ -127,7 +127,7 @@ function page(){
   const out=[],end=Math.min(hits.length,shown+300);
   for(let j=shown;j<end;j++){const r=R[hits[j]];
     const bp=r[15]==='i'?`${esc(r[3])}<div class="where">${esc(r[4])}</div>`:(r[3]||r[4]?`${esc(r[3])}/${esc(r[4])}`:'')+(r[5]?`${r[3]?'<br>':''}${esc(r[5])}`:'');
-    const st=r[17]?`<a href="${esc(r[17])}" target="_blank" rel="noopener"><span class="chip c-ok">On file</span></a>`:r[15]==='c'?'<span class="chip c-warn">Copy in</span>':r[15]==='r'?'<span class="chip c-warn">Agent check</span>':r[15]==='i'?'<span class="chip c-bad">Index request</span>':'<span class="chip">Pull</span>';
+    const st=r[17]?`<a href="${esc(r[17])}" target="_blank" rel="noopener">${/\/(DNP|Do%20Not%20Need)\//i.test(r[17])?'<span class="chip c-warn">Set aside (DNP)</span>':'<span class="chip c-ok">On file</span>'}</a>`:r[15]==='c'?'<span class="chip c-warn">Copy in</span>':r[15]==='r'?'<span class="chip c-warn">Agent check</span>':r[15]==='i'?'<span class="chip c-bad">Index request</span>':'<span class="chip">Pull</span>';
     const note=(r[14]?`<div class="note">${esc(r[14])}</div>`:'')+(r[16]?`<div class="where">${esc(r[16])}</div>`:'');
     out.push(`<tr><td><span class="pr">${esc(r[1])}</span></td><td class="mono">${esc(r[10])}<div class="where">${esc(r[0])}</div></td><td>${esc(r[11])}</td><td class="mono">${esc(r[2])}</td><td class="bp">${bp}</td><td class="mono">${esc(r[6])}</td><td class="mono">${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td><td class="where">${esc(r[12])}</td><td><div class="where">${esc(r[13])}</div>${note}</td><td>${st}</td></tr>`)}
   $('rows').insertAdjacentHTML('beforeend',out.join(''));shown=end;
