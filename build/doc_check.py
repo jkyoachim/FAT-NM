@@ -8,7 +8,8 @@ input is downloaded from SharePoint at run time and every output is uploaded bac
          writes to_read.csv  - pdf/tif/image files with no outcome yet, newest first, at most --limit
   match  python3 build/doc_check.py match --dir /tmp/dc
          reads  the same files + reads.jsonl (this run's readings, one JSON object per line), pull-index.csv,
-                pull-index-firsttitle.csv, pull-parties.csv, parcels.csv, curry-sections.csv, quay-sections.csv, hold.csv (optional)
+                pull-index-firsttitle.csv, pull-parties.csv, parcels.csv, curry-sections.csv, quay-sections.csv, hold.csv (optional), tracker.xlsx (optional)
+                writes Turned in (auto).csv when tracker.xlsx is given
          writes Claude reads (auto).csv  (all readings so far: earlier ones + this run's)
                 copies.csv               (confident matches to copy: src path, apn, dest folder path, new name)
                 Doc check ledger (auto).csv (one row per new file with its outcome; the outcomes add up to the total)
@@ -29,6 +30,7 @@ Outcomes (every new file gets exactly one):
                          a form, etc.), or a project deliverable / management file
   duplicate              same document as another new file (same county + book-page / instrument, or same size + name)
   archive copy           in an archive folder (older work, not a new crew upload)
+  late find (turned in)  a confident copy for a parcel already turned in on the tracker: not copied, for the reviewer
   needs a person         read, but no confident parcel; best guess given
   not read yet           waiting for a later run
 """
@@ -295,6 +297,17 @@ def match():
                 if prev and row['outcome'] in ('already on file', 'filed by reading'):
                     row.update(outcome='filed by reading', detail='copied into ' + ', '.join(prev))
         ledger.append(row)
+    # 2026-12-30 (Jon): nothing is copied into a parcel once it is turned in on the tracker (Ready for Review, Review Complete
+    # or uploaded to the client). Those finds stay in the ledger as 'late find (turned in)' for the reviewer. The same list is
+    # written to "Turned in (auto).csv" for the hourly scan on JONDESK, which applies the same rule.
+    ti = turned_in()
+    if ti:
+        lc = [c for c in copies if c['apn'] in ti]
+        copies = [c for c in copies if c['apn'] not in ti]
+        for row in ledger:
+            mine = sorted({c['apn'] + (' (DNP)' if c.get('dnp') else '') for c in lc if c['src'] == row['path']})
+            if mine and not any(c['src'] == row['path'] for c in copies):
+                row.update(outcome='late find (turned in)', detail='would copy into ' + ', '.join(mine) + '; parcel already turned in, for the reviewer')
     # hold.csv 'pull' rows (parcels whose pull list came from a wrong index sheet): never copy into them; a person decides
     held = {h['apn'].strip() for h in rd('hold.csv', need=False) if h.get('kind') == 'pull' and h.get('apn')}
     if held:
@@ -307,6 +320,26 @@ def match():
     wr('copies.csv', copies, ['src', 'bytes', 'apn', 'dest_folder', 'new_name', 'why', 'src_area', 'dnp'])
     write_ledger(ledger)
     print(json.dumps(dict(read_this_run=len(new), copies_planned=len(copies), outcomes=collections.Counter(r['outcome'] for r in ledger), total=len(ledger))))
+
+
+TURNED_IN = ('READY FOR REVIEW', 'REVIEW COMPLETE')
+
+
+def turned_in():
+    """apns turned in on the tracker (tracker.xlsx in --dir, optional). Writes "Turned in (auto).csv" (apn,status)."""
+    p = J('tracker.xlsx')
+    if not os.path.exists(p): return set()
+    import openpyxl
+    st = {}
+    for c in openpyxl.load_workbook(p, read_only=True, data_only=True)['Tracker'].iter_rows(values_only=True):
+        c = [('' if v is None else str(v)).strip() for v in c]
+        if len(c) > 13 and re.match(r'2M6ZNM', c[0]) and c[2]:
+            if c[10].upper() in TURNED_IN or c[13]: st[c[2]] = c[10].upper() or 'UPLOADED'
+            else: st.setdefault(c[2], '')
+    if len(st) < 250: sys.exit(f'tracker has only {len(st)} parcel rows; refusing')
+    ti = {a for a, v in st.items() if v}
+    wr('Turned in (auto).csv', [dict(apn=a, status=st[a]) for a in sorted(ti)], ['apn', 'status'])
+    return ti
 
 
 def judge(r, rr, need, have, digits, parties, secs, bysec, parcels, chain):
