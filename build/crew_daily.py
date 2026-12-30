@@ -43,13 +43,20 @@ def bn(x):
 kit = json.load(gzip.open(A.kit, 'rt', encoding='utf-8'))
 arch = {tuple(k): v for k, v in kit['arch']}
 # ---------------- tracker: agent per APN
-tr = {}
+tr = {}; trst = {}
 wbt = openpyxl.load_workbook(A.tracker, read_only=True, data_only=True)
 for c in wbt['Tracker'].iter_rows(values_only=True):
     c = [('' if v is None else str(v)) for v in c]
-    if len(c) > 9 and re.match(r'2M6ZNM', c[0]): tr[c[2].strip()] = c[1].strip()
+    if len(c) > 9 and re.match(r'2M6ZNM', c[0]):
+        tr[c[2].strip()] = c[1].strip()
+        trst[c[2].strip()] = (c[10].strip().upper() if len(c) > 10 else '', c[13].strip() if len(c) > 13 else '')
 if len(tr) < 250: sys.exit(f'tracker has only {len(tr)} parcel rows; refusing to build')
 agent = lambda a: tr.get(a, '')
+# 2026-12-30 (Jon): a parcel the agent has turned in (Ready for Review, Review Complete, or uploaded to the client) no longer
+# drives the crew list; documents that serve only such parcels go to the 'Turned-in parcels only' tab instead.
+TURNED_IN = ('READY FOR REVIEW', 'REVIEW COMPLETE')
+turned_in = lambda a: a in trst and (trst[a][0] in TURNED_IN or bool(trst[a][1]))
+NOT_NEEDED = re.compile(r"don.?t\s*need|not\s*need|no\s*need|not\s*needed", re.I)
 # ---------------- on file
 onf = list(csv.DictReader(open(A.onfile, encoding='utf-8-sig')))
 if len(onf) < 5000: sys.exit(f'On file status has only {len(onf)} rows; refusing to build')
@@ -103,6 +110,7 @@ for fn in A.marks:
         OLD[cty] = (sum(cnt.values()), dict(cnt), ci)   # counts of the newest workbook given
 # ---------------- place
 out = {'Quay': [], 'Curry': []}; leftoff = []; agentref = []; elsewhere = []; stat = collections.Counter()
+held = []; crewno = []   # 2026-12-30: docs for turned-in parcels only; docs the crew marked not needed
 for it in kit['items']:
     st = status(it)
     stat[(it['county'], st)] += 1
@@ -121,6 +129,12 @@ for it in kit['items']:
     it['flag'] = ' '.join(fl)
     g = it['group']
     it['prio'] = {'starter': 'P1', 'next': 'P2', 'other': 'P3'}[g] if it['county'] == 'Quay' else ('P1' if g in ('starter', 'next') else 'P2')
+    it['mk'] = mk
+    if mk and mk[1] and NOT_NEEDED.search(str(mk[1])): crewno.append(it); continue
+    if all(turned_in(a) for a in [it['primary']] + it['others']): held.append(it); continue
+    if turned_in(it['primary']):   # list it under a parcel the agents are still working
+        op = next(a for a in it['others'] if not turned_in(a))
+        it['others'] = [it['primary']] + [a for a in it['others'] if a != op]; it['primary'] = op
     out[it['county']].append(it)
 left = collections.Counter(a for c in out for it in out[c] for a in [it['primary']] + list(it['others']))
 idx = []; IDX_SRC = 'kit'
@@ -242,7 +256,7 @@ hdr(ws, ['County', 'Previous list (docs)', 'This list (docs)', 'Why it changed']
 for county in ('Quay', 'Curry'):
     o = OLD.get(county)
     otxt = f"{o[0]} ({', '.join(f'{k} {v}' for k, v in sorted(o[1].items()))}) + {o[2]} index requests" if o else ''
-    ws.append([county, otxt, len(out[county]), 'Documents filed in the parcel folders since the previous list come off; anything else is unchanged.'])
+    ws.append([county, otxt, len(out[county]), 'Documents filed in the parcel folders since the previous list come off, and so do documents that now serve only turned-in parcels or that the crew marked not needed; anything else is unchanged.'])
     for cc in ws[ws.max_row]: cc.alignment = wrap
 ws.append([])
 lines = [
@@ -250,6 +264,7 @@ lines = [
     ("Index requests are rebuilt every day from what is in each parcel's Indexes & Abstracts folder (an index counts when its name says Index or it is the same file as an index scan in Abstracts - Cherie or the Quay County Indexes folder), so a pulled index comes off the next list." if IDX_SRC == 'live' else "Index requests are the 12/10 list (today's index check was not available)."),
     f"First American's rules (Mikaela, 10/21/2026): a released mortgage over 15 years old is not needed, nor its release or assignments; O&G leases met in the surface chain and their releases are needed; lease assignments and later mineral deeds outside the chain are not. {len(leftoff)} documents left off under these rules are on the 'Left off - FA rules' tab with the reason.",
     f"{len(agentref)} oil and gas leases, lease releases and mineral deeds signed by someone we do not see among the deed parties are on 'Agents only - O&G (crew skip)'. Crews do not pull these.",
+    f"Only parcels still with the agents are on the crew lists. {len(held)} documents that serve only parcels already turned in (Ready for Review, Review Complete or uploaded to First American on the tracker) are on 'Turned-in parcels only' and are not pulled unless a reviewer asks for one. {len(crewno)} documents the crew marked as not needed (for example Dont Need) are on 'Crew said not needed'.",
     f"{len(elsewhere)} documents are already on SharePoint in another parcel's folder or in the TitleMind-Ken Archive; they are on 'In another parcel folder' for copying, not pulling. {len(kit['rs_rows'])} documents cited on agents' runsheets but on no list are on 'On runsheet, not on list' (from the 12/10 recheck; for agents to check).",
     "Releases we cannot sort between an oil and gas lease and an old mortgage stay on the list marked CHECK FIRST. Quay court and probate records are marked: check Basecamp first.",
     "R910377 is left out (its ground-team sheet is a copy of R910382's Section 17). Roosevelt (3 parcels) has no source yet and no crew; not on this list.",
@@ -284,6 +299,18 @@ hdr(wr, ['County', 'For parcel', 'Agent', 'Book/page or inst', 'Runsheet doc typ
 for r in sorted(kit['rs_rows'], key=lambda r: (r[0], r[1])): wr.append([r[0], r[1], agent(r[1]), r[2], r[3], r[4], r[5], r[6]])
 for i, wd in enumerate([8, 15, 15, 12, 24, 22, 14, 110]): wr.column_dimensions[openpyxl.utils.get_column_letter(i + 1)].width = wd
 wr.freeze_panes = 'A3'
+for title, rows, why in (('Turned-in parcels only', held, 'Every parcel this document serves is already turned in (Ready for Review, Review Complete or uploaded). Not pulled unless a reviewer asks for it.'),
+                         ('Crew said not needed', crewno, 'The crew marked it not needed on an earlier list. Their mark is kept here; move it back only if an agent asks for it.')):
+    w4 = wb.create_sheet(title)
+    w4.append([f'{title.upper()} - NOT ON THE CREW LISTS. {why}'])
+    w4.cell(row=1, column=1).font = Font(bold=True, size=12)
+    hdr(w4, lc + ['Status of those parcels', 'Pulled? (Y/N)', 'Crew notes'])
+    for x in sorted(rows, key=skey):
+        sts = ', '.join(sorted({(trst.get(a, ('', ''))[0] or '?').title() for a in [x['primary']] + x['others']}))
+        mk = x.get('mk')
+        if mk: used_marks.add((x['county'], n(x['book']), n(x['page'])))
+        w4.append(plain(x) + [sts, mk[0] if mk else '', mk[1] if mk else ''])
+    w4.freeze_panes = 'A3'
 w3 = wb.create_sheet('Crew marks - rows dropped')
 hdr(w3, ['County', 'Was in', 'Book / S-T-R', 'Page / parcel', 'Doc type', 'Pulled? (Y/N)', 'Crew notes', 'Why it is off the list'])
 for k, (pulled, notes, pr, apn, t) in sorted(marks.items(), key=lambda kv: tuple(map(str, kv[0]))):
@@ -299,7 +326,7 @@ wb.save(os.path.join(A.out, NAME))
 summ = dict(name=NAME, date=A.date, scan_time=A.scan_time,
             counts={f'{c} {p}': v[1] for (c, p), v in sorted(counts.items())},
             quay_docs=len(out['Quay']), curry_docs=len(out['Curry']), left_off=len(leftoff), agents_only=len(agentref),
-            elsewhere=len(elsewhere), marks_carried=len(used_marks) + len(used_idx), marks_total=len(marks) + len(idxmarks),
+            elsewhere=len(elsewhere), turned_in_only=len(held), crew_not_needed=len(crewno), marks_carried=len(used_marks) + len(used_idx), marks_total=len(marks) + len(idxmarks),
             previous=OLD, index_requests_from=IDX_SRC, index_requests=len(idx))
 json.dump(summ, open(os.path.join(A.out, 'summary.json'), 'w'), indent=1)
 print(json.dumps(summ))
